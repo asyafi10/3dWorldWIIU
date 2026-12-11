@@ -1,0 +1,110 @@
+# Android build check for 3dWorldRecomp (Super Mario 3D World).
+#
+# IMPORTANT: no game files exist in CI. The recompiled game code must never be published, so this
+# workflow builds with PLACEHOLDER guest code (tools/recomp/stubgen.py), exactly like the other CI
+# builds in this project. It proves that the native runtime, the Java app and the (now English
+# default) string resources compile and package. The resulting APK cannot run the game.
+# To get a playable APK, build locally from your own dump (docs/android-build.md).
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "runtime/**"
+      - "tools/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/android.yml"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 28.2.13676358
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake
+
+      - name: Install Android NDK and platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;${NDK_VERSION}" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Cache CMake dependencies
+        uses: actions/cache@v4
+        with:
+          path: android/build/game/_deps
+          key: cmake-deps-${{ hashFiles('cmake/WindowsDependencies.cmake') }}
+
+      - name: Generate placeholder game code (no game involved)
+        run: python3 tools/recomp/stubgen.py build/gen3dw
+
+      - name: Build native libraries (arm64-v8a)
+        working-directory: android
+        env:
+          GEN_DIR: ${{ github.workspace }}/build/gen3dw
+          EXTRA_CMAKE_ARGS: -DWWHD_GAME_RPX=RedCarpet.rpx
+          CPU: generic
+          JOBS: "4"
+        run: ./build_native.sh
+
+      - name: Unit tests
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest \
+            -PwwhdAppId=org.sm3dwrecomp.sm3dw -PwwhdNdk=${NDK_VERSION} \
+            --no-daemon --max-workers=2
+
+      - name: Assemble debug APK (placeholder code)
+        working-directory: android
+        run: |
+          ./gradlew assembleDebug \
+            -PwwhdAppId=org.sm3dwrecomp.sm3dw -PwwhdNdk=${NDK_VERSION} \
+            -PwwhdVersionName=ci-${GITHUB_RUN_NUMBER} \
+            -PwwhdRpxSha256=a25432104adaefd980f9e24559b59a3d79781e68980fd37df6de206fff744937 \
+            -PwwhdDefaultFps=60 -PwwhdDefaultAutoRes=off \
+            --no-daemon --max-workers=2
+          mkdir -p ../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/SM3DW-ci-placeholder.apk
+
+      - name: Upload APK (placeholder only, cannot run the game)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SM3DW-ci-placeholder-apk
+          path: dist/SM3DW-ci-placeholder.apk
+          retention-days: 7
+          if-no-files-found: error
