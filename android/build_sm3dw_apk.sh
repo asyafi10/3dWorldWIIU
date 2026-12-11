@@ -8,7 +8,9 @@ if [ -z "${ANDROID_HOME:-}" ]; then
   if [ -d "$HOME/Library/Android/sdk" ]; then ANDROID_HOME=$HOME/Library/Android/sdk; else ANDROID_HOME=$HOME/Android/Sdk; fi
 fi
 export ANDROID_HOME
-python3 make_icon.py ../game3dw >/dev/null 2>&1 || ../build/venv/bin/python make_icon.py ../game3dw
+if [ -f ../game3dw/meta/iconTex.tga ]; then
+  python3 make_icon.py ../game3dw >/dev/null 2>&1 || ../build/venv/bin/python make_icon.py ../game3dw
+fi
 cp app/src/main/res/values/strings.xml /tmp/strings.sm3dw.bak
 trap 'cp /tmp/strings.sm3dw.bak app/src/main/res/values/strings.xml' EXIT
 sed 's|<string name="app_name">Wind Waker HD</string>|<string name="app_name">Super Mario 3D World</string>|' /tmp/strings.sm3dw.bak > app/src/main/res/values/strings.xml  # no sed -i: BSD and GNU differ
