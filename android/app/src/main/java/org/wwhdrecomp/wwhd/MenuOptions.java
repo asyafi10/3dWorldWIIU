@@ -107,7 +107,7 @@ final class MenuOptions {
         OptionSpec.Choice[] langs = new OptionSpec.Choice[LANGUAGES.length];
         for (int i = 0; i < langs.length; ++i) langs[i] = c(LANGUAGES[i][0], LANGUAGES[i][2]);
         tabs.add(new TabSpec("about", "info",
-                OptionSpec.choice("lang", langs).def("pt").restart().select().icon("languages"),
+                OptionSpec.choice("lang", langs).def("en").restart().select().icon("languages"),
                 OptionSpec.action("reimport", "folder-open", "import"),
                 OptionSpec.action("diag", "archive", "save"),
                 OptionSpec.info("version")));

@@ -34,14 +34,14 @@ final class M3dwGame {
 
     /** The builds tools/recomp/builds.py knows (the messages can then name what the player has). */
     static final Build[] KNOWN = {
-        new Build("0005000010145d00", "a25432104adaefd980f9e24559b59a3d79781e68980fd37df6de206fff744937", "Europa (EUR), Rev 1"),
-        new Build("0005000010145c00", "813d906365860eb6ef4644e8380983db382cbaefd951f9a89bd3d2c84eb4aaad", "EUA (USA), versão 1"),
+        new Build("0005000010145d00", "a25432104adaefd980f9e24559b59a3d79781e68980fd37df6de206fff744937", "Europe (EUR), Rev 1"),
+        new Build("0005000010145c00", "813d906365860eb6ef4644e8380983db382cbaefd951f9a89bd3d2c84eb4aaad", "USA (USA), Rev 1"),
     };
 
     /** The other regions' title ids, for the message only (Japan). */
     static String regionOf(String titleId) {
         for (Build b : KNOWN) if (b.titleId.equalsIgnoreCase(titleId)) return b.label;
-        if ("0005000010106100".equalsIgnoreCase(titleId)) return "Japão (JPN)";
+        if ("0005000010106100".equalsIgnoreCase(titleId)) return "Japan (JPN)";
         return null;
     }
 
