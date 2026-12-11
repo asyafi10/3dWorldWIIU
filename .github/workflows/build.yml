@@ -1,0 +1,134 @@
+name: Build 3dWorldRecomp
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      default_fps:
+        description: 'Android default FPS (60 or 120)'
+        required: false
+        default: '60'
+        type: choice
+        options:
+          - '60'
+          - '120'
+      default_auto_res:
+        description: 'Android default automatic resolution (off, 60, or 120)'
+        required: false
+        default: 'off'
+        type: choice
+        options:
+          - 'off'
+          - '60'
+          - '120'
+      cpu_target:
+        description: 'Android ARM64 CPU target (generic or cortex-a78)'
+        required: false
+        default: 'generic'
+        type: choice
+        options:
+          - 'generic'
+          - 'cortex-a78'
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: '28.2.13676358'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK, Build Tools, and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake python3
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;${{ env.NDK_VERSION }}"
+
+      - name: Generate recompiled code (or placeholder stubs for CI)
+        run: |
+          if [ -f game3dw/code/RedCarpet.rpx ]; then
+            RECOMP_GAME=sm3dw python3 tools/recomp/recomp.py game3dw/code/RedCarpet.rpx build/gen3dw
+          else
+            echo "No game3dw/code/RedCarpet.rpx found; generating stub code via tools/recomp/stubgen.py"
+            python3 tools/recomp/stubgen.py build/gen3dw
+          fi
+
+      - name: Build native Android libraries
+        run: |
+          cd android
+          chmod +x build_native.sh build_sm3dw_apk.sh gradlew
+          GEN_DIR="$PWD/../build/gen3dw" \
+          EXTRA_CMAKE_ARGS="-DWWHD_GAME_RPX=RedCarpet.rpx" \
+          NDK_VERSION="${{ env.NDK_VERSION }}" \
+          CPU="${{ inputs.cpu_target || 'generic' }}" \
+          JOBS=4 \
+          ./build_native.sh
+
+      - name: Build Android APK
+        run: |
+          DEFAULT_FPS="${{ inputs.default_fps || '60' }}" \
+          DEFAULT_AUTO_RES="${{ inputs.default_auto_res || 'off' }}" \
+          NDK_VERSION="${{ env.NDK_VERSION }}" \
+          ./android/build_sm3dw_apk.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SM3DW-android-apk
+          path: dist/*.apk
+
+  linux:
+    name: Build Linux PC
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang lld cmake ninja-build pkg-config python3 \
+            libvulkan-dev zlib1g-dev libzstd-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxfixes-dev libwayland-dev libxkbcommon-dev \
+            libasound2-dev libpulse-dev libdbus-1-dev libudev-dev \
+            libgl-dev libegl-dev
+
+      - name: Generate recompiled code (or placeholder stubs for CI)
+        run: |
+          if [ -f game3dw/code/RedCarpet.rpx ]; then
+            RECOMP_GAME=sm3dw python3 tools/recomp/recomp.py game3dw/code/RedCarpet.rpx build/gen3dw
+          else
+            echo "No game3dw/code/RedCarpet.rpx found; generating stub code via tools/recomp/stubgen.py"
+            python3 tools/recomp/stubgen.py build/gen3dw
+          fi
+
+      - name: Configure and build with CMake + Ninja
+        run: |
+          CC=clang CXX=clang++ cmake -S . -B build/vk -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWWHD_BUNDLED_DEPS=ON \
+            -DGEN_DIR="$PWD/build/gen3dw" \
+            -DWWHD_GAME_RPX=RedCarpet.rpx
+          ninja -C build/vk wwhd
+
+      - name: Upload Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: SM3DW-linux-wwhd
+          path: build/vk/wwhd
